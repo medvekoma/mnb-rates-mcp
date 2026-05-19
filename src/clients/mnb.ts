@@ -1,0 +1,114 @@
+import axios from 'axios';
+import { XMLParser } from 'fast-xml-parser';
+
+const SOAP_URL = 'http://www.mnb.hu/arfolyamok.asmx';
+const SOAP_ACTION_NS = 'http://www.mnb.hu/webservices/MNBArfolyamServiceSoap';
+
+export interface MnbRateResult {
+  currency: string;
+  unit: number;
+  rate: number;
+  rateDate: string;
+}
+
+interface ParsedRate {
+  '@_unit': string;
+  '@_curr': string;
+  '#text': string;
+}
+
+interface ParsedDay {
+  '@_date': string;
+  Rate: ParsedRate | ParsedRate[];
+}
+
+interface ParsedRates {
+  MNBExchangeRates: {
+    Day: ParsedDay | ParsedDay[];
+  };
+}
+
+function subtractDays(dateStr: string, days: number): string {
+  const d = new Date(dateStr);
+  d.setDate(d.getDate() - days);
+  return d.toISOString().split('T')[0];
+}
+
+function buildSoapEnvelope(startDate: string, endDate: string, currency: string): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetExchangeRates xmlns="http://www.mnb.hu/webservices/">
+      <startDate>${startDate}</startDate>
+      <endDate>${endDate}</endDate>
+      <currencyNames>${currency}</currencyNames>
+    </GetExchangeRates>
+  </soap:Body>
+</soap:Envelope>`;
+}
+
+export async function getMnbRate(currency: string, date: string): Promise<MnbRateResult> {
+  const today = new Date().toISOString().split('T')[0];
+  if (date > today) {
+    throw new Error(`Cannot fetch rate for a future date: ${date}`);
+  }
+
+  // Look back up to 7 days to handle weekends and public holidays
+  const startDate = subtractDays(date, 7);
+  const envelope = buildSoapEnvelope(startDate, date, currency.toUpperCase());
+
+  const response = await axios.post(SOAP_URL, envelope, {
+    headers: {
+      'Content-Type': 'text/xml; charset=utf-8',
+      SOAPAction: `${SOAP_ACTION_NS}/GetExchangeRates`,
+    },
+    timeout: 10_000,
+  });
+
+  const outerParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+  const outerDoc = outerParser.parse(response.data as string);
+
+  // MNB uses the `s:` prefix; find keys regardless of namespace prefix
+  const outerDocTyped = outerDoc as Record<string, Record<string, Record<string, Record<string, string>>>>;
+  const envelopeKey = Object.keys(outerDocTyped).find(k => k.endsWith('Envelope'));
+  const soapEnvelope = envelopeKey ? outerDocTyped[envelopeKey] : {};
+  const bodyKey = Object.keys(soapEnvelope).find(k => k.endsWith('Body'));
+  const body = bodyKey ? soapEnvelope[bodyKey] : {};
+
+  const innerXml: string = body?.GetExchangeRatesResponse?.GetExchangeRatesResult ?? '';
+
+  if (!innerXml) {
+    throw new Error('Unexpected response structure from MNB service');
+  }
+
+  const innerParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+  const parsed: ParsedRates = innerParser.parse(innerXml);
+  const daysRaw = parsed?.MNBExchangeRates?.Day;
+
+  if (!daysRaw) {
+    throw new Error(`No exchange rate data returned for currency "${currency}"`);
+  }
+
+  const days: ParsedDay[] = Array.isArray(daysRaw) ? daysRaw : [daysRaw];
+
+  // Sort descending by date, most recent first
+  days.sort((a, b) => b['@_date'].localeCompare(a['@_date']));
+
+  for (const day of days) {
+    const rates: ParsedRate[] = Array.isArray(day.Rate) ? day.Rate : [day.Rate];
+    const match = rates.find(r => r['@_curr'] === currency.toUpperCase());
+    if (match) {
+      return {
+        currency: match['@_curr'],
+        unit: parseInt(match['@_unit'], 10),
+        rate: parseFloat(match['#text'].replace(',', '.')),
+        rateDate: day['@_date'],
+      };
+    }
+  }
+
+  throw new Error(
+    `Currency "${currency}" not found in MNB rates. ` +
+    'Check that the currency code is valid (e.g. USD, EUR, GBP).'
+  );
+}
