@@ -51,7 +51,8 @@ setx MNB_AUTH_SECRET "&lt;your-token&gt;"</code></pre>
 <pre><code>${mcpUrl}</code></pre>
 
 <h3>Claude Code</h3>
-<pre><code>claude mcp add --transport http mnb-rates ${mcpUrl} \\
+<pre><code>claude mcp add --transport http mnb-rates \\
+  ${mcpUrl} \\
   --header 'Authorization: Bearer \${MNB_AUTH_SECRET}'</code></pre>
 <p>Keep the single quotes. They stop your shell from expanding the variable, so Claude Code stores the reference and reads <code>MNB_AUTH_SECRET</code> each time it starts. Start Claude Code from a terminal where the variable is set.</p>
 
