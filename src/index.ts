@@ -1,20 +1,10 @@
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { authMiddleware } from './auth/bearer.js';
-import { registerMnbRateTool } from './tools/mnb-rate.js';
+import { createMcpServer } from './server.js';
 
 const app = express();
-
-function createMcpServer(): McpServer {
-  const server = new McpServer({
-    name: 'mnb-rates',
-    version: '1.0.0',
-  });
-  registerMnbRateTool(server);
-  return server;
-}
 
 // Stateless MCP endpoint — new server instance per request
 // The body is parsed only after authentication

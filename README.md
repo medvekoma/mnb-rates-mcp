@@ -55,14 +55,14 @@ Other methods on `/mcp` return `405 Method Not Allowed`.
 
 ### `get_mnb_rate`
 
-Returns the official MNB exchange rate for a currency on a given date.
+Returns the official MNB exchange rate of a foreign currency in HUF for a given date. The tool is read-only.
 
 **Input:**
 
 | Parameter  | Type   | Description |
 |------------|--------|-------------|
-| `currency` | string | ISO 4217 currency code (e.g. `USD`, `EUR`, `GBP`) |
-| `date`     | string | Date in `YYYY-MM-DD` format |
+| `currency` | string | Three-letter ISO 4217 code of the foreign currency (e.g. `USD`, `EUR`, `GBP`). Case-insensitive, not `HUF` |
+| `date`     | string | Date in `YYYY-MM-DD` format, not later than the current date in Hungary (Europe/Budapest) |
 
 **Output example:**
 
@@ -73,7 +73,9 @@ Rate: 358.42 HUF / 1 USD
 1 USD = 358.4200 HUF
 ```
 
-If the requested date falls on a weekend or holiday, the response includes both the requested date and the actual rate date.
+MNB publishes rates on business days only. For a weekend, holiday or not-yet-published day, the latest earlier rate (up to 7 days back) is returned, and the response includes both the requested date and the actual rate date.
+
+Some currencies are quoted per 100 units (e.g. `JPY`), so the response also gives the value of 1 unit.
 
 ## Public Instance
 
