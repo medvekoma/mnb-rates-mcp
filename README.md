@@ -49,6 +49,8 @@ npm start
 | `POST` | `/mcp` | MCP endpoint (requires `Authorization: Bearer <token>`) |
 | `GET`  | `/health` | Health check |
 
+Other methods on `/mcp` return `405 Method Not Allowed`.
+
 ## MCP Tool
 
 ### `get_mnb_rate`

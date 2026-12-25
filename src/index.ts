@@ -18,7 +18,7 @@ function createMcpServer(): McpServer {
 
 // Stateless MCP endpoint — new server instance per request
 // The body is parsed only after authentication
-app.all('/mcp', authMiddleware, express.json(), async (req, res) => {
+app.post('/mcp', authMiddleware, express.json(), async (req, res, next) => {
   const server = createMcpServer();
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless
@@ -28,8 +28,18 @@ app.all('/mcp', authMiddleware, express.json(), async (req, res) => {
     void server.close();
   });
 
-  await server.connect(transport);
-  await transport.handleRequest(req, res, req.body as Record<string, unknown>);
+  // Express 4 does not catch rejected promises
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body as Record<string, unknown>);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// A stateless server has nothing to stream on GET and no session to DELETE
+app.all('/mcp', (_req, res) => {
+  res.status(405).set('Allow', 'POST').json({ error: 'Method not allowed' });
 });
 
 app.get('/health', (_req, res) => {
