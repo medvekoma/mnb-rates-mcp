@@ -33,7 +33,6 @@ const outputShape = {
 };
 
 export function registerMnbRateTool(server: McpServer): void {
-  // @ts-ignore — TS2589: MCP SDK 1.29 + Zod 3.25 type inference depth bug
   server.registerTool(
     'get_mnb_rate',
     {
@@ -49,8 +48,7 @@ export function registerMnbRateTool(server: McpServer): void {
         openWorldHint: true,
       },
     },
-    async (args) => {
-      const { currency, date } = args as { currency: string; date: string };
+    async ({ currency, date }) => {
       try {
         const result = await getMnbRate(currency, date);
         const output = {
