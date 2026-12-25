@@ -9,10 +9,11 @@ let post: ReturnType<typeof mock.method>;
 
 // Fakes the MNB SOAP response: the rates XML is escaped inside the result element
 function mockMnbResponse(rateText: string) {
-  const inner =
-    '<MNBExchangeRates><Day date="2025-03-14">' +
-    `<Rate unit="1" curr="EUR">${rateText}</Rate>` +
-    '</Day></MNBExchangeRates>';
+  mockMnbDays(`<Day date="2025-03-14"><Rate unit="1" curr="EUR">${rateText}</Rate></Day>`);
+}
+
+function mockMnbDays(days: string) {
+  const inner = `<MNBExchangeRates>${days}</MNBExchangeRates>`;
 
   const soap =
     '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>' +
@@ -61,4 +62,34 @@ test('accepts a leap day', async () => {
   const result = await getMnbRate('EUR', '2024-02-29');
 
   assert.equal(result.rate, 400.5);
+});
+
+test('rejects a currency code that is not three letters without calling MNB', async () => {
+  mockMnbResponse('400,5');
+
+  for (const currency of ['A<B', 'A&B', 'EU', 'EURO', 'E1R']) {
+    await assert.rejects(getMnbRate(currency, '2025-03-14'), /invalid currency/i);
+  }
+  assert.equal(post.mock.callCount(), 0);
+});
+
+test('accepts a lowercase currency code', async () => {
+  mockMnbResponse('400,5');
+
+  const result = await getMnbRate('eur', '2025-03-14');
+
+  assert.equal(result.currency, 'EUR');
+});
+
+// MNB answers an unknown code with days that contain no Rate element
+test('suggests checking the code for an unknown currency', async () => {
+  mockMnbDays('<Day date="2025-03-14" /><Day date="2025-03-13" />');
+
+  await assert.rejects(getMnbRate('XYZ', '2025-03-14'), /check that the currency code/i);
+});
+
+test('suggests checking the code when MNB returns no days', async () => {
+  mockMnbDays('');
+
+  await assert.rejects(getMnbRate('XYZ', '2025-03-14'), /check that the currency code/i);
 });

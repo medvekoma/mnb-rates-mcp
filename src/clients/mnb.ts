@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { XMLParser } from 'fast-xml-parser';
 
+// Plain HTTP on purpose: MNB answers 404 to SOAP calls over HTTPS (checked 2026-12-25)
 const SOAP_URL = 'http://www.mnb.hu/arfolyamok.asmx';
 const SOAP_ACTION_NS = 'http://www.mnb.hu/webservices/MNBArfolyamServiceSoap';
 
@@ -19,12 +20,12 @@ interface ParsedRate {
 
 interface ParsedDay {
   '@_date': string;
-  Rate: ParsedRate | ParsedRate[];
+  Rate?: ParsedRate | ParsedRate[];
 }
 
 interface ParsedRates {
   MNBExchangeRates: {
-    Day: ParsedDay | ParsedDay[];
+    Day?: ParsedDay | ParsedDay[];
   };
 }
 
@@ -60,6 +61,11 @@ function buildSoapEnvelope(startDate: string, endDate: string, currency: string)
 }
 
 export async function getMnbRate(currency: string, date: string): Promise<MnbRateResult> {
+  // The code is inserted into the SOAP XML, so only letters are allowed
+  if (!/^[A-Za-z]{3}$/.test(currency)) {
+    throw new Error(`Invalid currency code: "${currency}". Use three letters, e.g. USD.`);
+  }
+
   if (!isCalendarDate(date)) {
     throw new Error(`Invalid date: ${date}`);
   }
@@ -104,19 +110,15 @@ export async function getMnbRate(currency: string, date: string): Promise<MnbRat
     parseTagValue: false,
   });
   const parsed: ParsedRates = innerParser.parse(innerXml);
-  const daysRaw = parsed?.MNBExchangeRates?.Day;
-
-  if (!daysRaw) {
-    throw new Error(`No exchange rate data returned for currency "${currency}"`);
-  }
-
+  const daysRaw = parsed?.MNBExchangeRates?.Day ?? [];
   const days: ParsedDay[] = Array.isArray(daysRaw) ? daysRaw : [daysRaw];
 
   // Sort descending by date, most recent first
   days.sort((a, b) => b['@_date'].localeCompare(a['@_date']));
 
   for (const day of days) {
-    const rates: ParsedRate[] = Array.isArray(day.Rate) ? day.Rate : [day.Rate];
+    // For an unknown currency, MNB returns days without any Rate
+    const rates: ParsedRate[] = [day.Rate ?? []].flat();
     const match = rates.find(r => r['@_curr'] === currency.toUpperCase());
     if (match) {
       return {
@@ -129,7 +131,7 @@ export async function getMnbRate(currency: string, date: string): Promise<MnbRat
   }
 
   throw new Error(
-    `Currency "${currency}" not found in MNB rates. ` +
+    `No MNB rate found for currency "${currency}" on or before ${date}. ` +
     'Check that the currency code is valid (e.g. USD, EUR, GBP).'
   );
 }

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getMnbRate } from '../clients/mnb.js';
 
 const shape = {
-  currency: z.string().min(3).max(3)
+  currency: z.string().regex(/^[A-Za-z]{3}$/, 'Currency must be three letters, e.g. USD')
     .describe('ISO 4217 currency code, e.g. USD, EUR, GBP'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
     .describe('Date in YYYY-MM-DD format'),
