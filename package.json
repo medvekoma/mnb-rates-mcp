@@ -4,10 +4,11 @@
   "description": "MCP server for MNB (Magyar Nemzeti Bank) exchange rates",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "tsc && node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -22,5 +23,8 @@
     "@types/node": "^22.20.8",
     "tsx": "^4.19.0",
     "typescript": "^5.5.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
