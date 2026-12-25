@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { authMiddleware } from './auth/bearer.js';
+import { authMiddleware, publicUrl } from './auth/bearer.js';
+import { renderDocsPage } from './docs.js';
 import { createMcpServer } from './server.js';
 
 const app = express();
@@ -28,8 +29,16 @@ app.post('/mcp', authMiddleware, express.json(), async (req, res, next) => {
 });
 
 // A stateless server has nothing to stream on GET and no session to DELETE
-app.all('/mcp', (_req, res) => {
-  res.status(405).set('Allow', 'POST').json({ error: 'Method not allowed' });
+app.all('/mcp', (req, res) => {
+  res
+    .status(405)
+    .set('Allow', 'POST')
+    .json({ error: 'Method not allowed', docs: `${publicUrl(req)}/` });
+});
+
+// Public usage instructions, so the server URL is self-describing
+app.get('/', (req, res) => {
+  res.type('html').send(renderDocsPage(publicUrl(req)));
 });
 
 app.get('/health', (_req, res) => {

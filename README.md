@@ -25,7 +25,15 @@ Create a `.env` file:
 ```env
 AUTH_SECRET=your-secret-token
 PORT=3000          # optional, default: 3000
+PUBLIC_URL=https://mnb-rates.example.com   # optional, used in the docs page
 ```
+
+`AUTH_SECRET` can hold several tokens separated by commas, for example
+`AUTH_SECRET=alice-token,bob-token`. Give each user their own token, and remove
+one from the list (then restart) to revoke that user without affecting the others.
+
+`PUBLIC_URL` is the address shown on the docs page. If unset, it is taken from the
+request (`X-Forwarded-Proto` / `X-Forwarded-Host` when behind a proxy).
 
 ## Running
 
@@ -46,10 +54,12 @@ npm start
 
 | Method | Path | Description |
 |--------|------|-------------|
+| `GET`  | `/` | Usage instructions (HTML), including how to configure the Bearer token |
 | `POST` | `/mcp` | MCP endpoint (requires `Authorization: Bearer <token>`) |
 | `GET`  | `/health` | Health check |
 
-Other methods on `/mcp` return `405 Method Not Allowed`.
+Other methods on `/mcp` return `405 Method Not Allowed`. Both that response and the
+`401` for a bad token include a `docs` link to the page at `/`.
 
 ## MCP Tool
 
@@ -98,11 +108,29 @@ A hosted instance is available at:
 https://mnb-rates.medvekoma.net/mcp
 ```
 
-It is secured with a Bearer token. To request access, please [open an issue](../../issues) or contact the maintainer.
+It is secured with a Bearer token. To request access, please [open an issue](../../issues) or contact the maintainer. Opening the server's root address, https://mnb-rates.medvekoma.net/, shows the setup instructions.
 
 ## Connecting to Claude
 
-Add the following to your MCP client config (e.g. `.mcp.json`):
+Store your token in an environment variable, for example in `~/.zshrc`:
+
+```bash
+export MNB_AUTH_SECRET="<your-token>"
+```
+
+**Claude Code** (keep the single quotes, so the variable is read when Claude Code starts instead of being stored):
+
+```bash
+claude mcp add --transport http mnb-rates https://mnb-rates.medvekoma.net/mcp \
+  --header 'Authorization: Bearer ${MNB_AUTH_SECRET}'
+```
+
+**claude.ai / Claude Desktop:** add a custom connector with the URL above. If the
+dialog has an *API key* field (sent as `Authorization: Bearer`), paste the token alone.
+If it has *Request headers*, add `Authorization` with the value `Bearer <your-token>`.
+These apps cannot read environment variables.
+
+**Other clients:** add the following to your MCP client config (e.g. `.mcp.json`):
 
 ```json
 {
@@ -111,7 +139,7 @@ Add the following to your MCP client config (e.g. `.mcp.json`):
       "type": "http",
       "url": "https://mnb-rates.medvekoma.net/mcp",
       "headers": {
-        "Authorization": "Bearer <your-token>"
+        "Authorization": "Bearer ${MNB_AUTH_SECRET}"
       }
     }
   }
