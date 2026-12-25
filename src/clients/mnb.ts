@@ -81,7 +81,12 @@ export async function getMnbRate(currency: string, date: string): Promise<MnbRat
     throw new Error('Unexpected response structure from MNB service');
   }
 
-  const innerParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+  // parseTagValue: false keeps rates as strings; otherwise "400" becomes a number
+  const innerParser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    parseTagValue: false,
+  });
   const parsed: ParsedRates = innerParser.parse(innerXml);
   const daysRaw = parsed?.MNBExchangeRates?.Day;
 
