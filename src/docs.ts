@@ -51,9 +51,7 @@ setx MNB_AUTH_SECRET "&lt;your-token&gt;"</code></pre>
 <pre><code>${mcpUrl}</code></pre>
 
 <h3>Claude Code</h3>
-<pre><code>claude mcp add --transport http mnb-rates \\
-  ${mcpUrl} \\
-  --header 'Authorization: Bearer \${MNB_AUTH_SECRET}'</code></pre>
+<pre><code>claude mcp add --transport http mnb-rates ${mcpUrl} --header 'Authorization: Bearer \${MNB_AUTH_SECRET}'</code></pre>
 <p>Keep the single quotes. They stop your shell from expanding the variable, so Claude Code stores the reference and reads <code>MNB_AUTH_SECRET</code> each time it starts. Start Claude Code from a terminal where the variable is set.</p>
 
 <h3>claude.ai and Claude Desktop</h3>
@@ -77,11 +75,17 @@ setx MNB_AUTH_SECRET "&lt;your-token&gt;"</code></pre>
 }</code></pre>
 
 <h2>4. Check it works</h2>
+<p>macOS / Linux:</p>
 <pre><code>curl -s ${mcpUrl} \\
   -H "Authorization: Bearer $MNB_AUTH_SECRET" \\
   -H "Content-Type: application/json" \\
   -H "Accept: application/json, text/event-stream" \\
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'</code></pre>
+<p>Windows PowerShell:</p>
+<pre><code>Invoke-RestMethod -Method Post -Uri '${mcpUrl}' \`
+  -Headers @{ Authorization = "Bearer $env:MNB_AUTH_SECRET"; Accept = 'application/json, text/event-stream' } \`
+  -ContentType 'application/json' \`
+  -Body '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'</code></pre>
 <p>A <code>401</code> means the token is wrong or missing. Opening the address in a browser always shows an error, because MCP clients only use <code>POST</code>.</p>
 
 <h2>Tool reference</h2>

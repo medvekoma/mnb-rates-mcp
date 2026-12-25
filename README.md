@@ -12,7 +12,7 @@ An MCP (Model Context Protocol) server that exposes official exchange rates from
 ## Prerequisites
 
 - Node.js 20+
-- An `AUTH_SECRET` environment variable for securing the endpoint
+- An `AUTH_TOKENS` environment variable: a comma-separated list of tokens that secure the endpoint
 
 ## Setup
 
@@ -23,17 +23,23 @@ npm install
 Create a `.env` file:
 
 ```env
-AUTH_SECRET=your-secret-token
+AUTH_TOKENS=random-token-for-user-1,random-token-for-user-2
 PORT=3000          # optional, default: 3000
-PUBLIC_URL=https://mnb-rates.example.com   # optional, used in the docs page
+PUBLIC_URL=https://mnb-rates.example.com   # optional for local use
 ```
 
-`AUTH_SECRET` can hold several tokens separated by commas, for example
-`AUTH_SECRET=alice-token,bob-token`. Give each user their own token, and remove
-one from the list (then restart) to revoke that user without affecting the others.
+`AUTH_TOKENS` is a comma-separated list of tokens, one per user (a single token also
+works). Remove a token from the list (then restart) to revoke that user without affecting
+the others.
+Tokens must be random, never based on a user's name. Generate each one with:
 
-`PUBLIC_URL` is the address shown on the docs page. If unset, it is taken from the
-request (`X-Forwarded-Proto` / `X-Forwarded-Host` when behind a proxy).
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+`PUBLIC_URL` is the address users connect to, shown on the docs page and in error
+responses. It defaults to `http://localhost:<PORT>`, which suits local use. A public
+server must set it to its `https://` address.
 
 ## Running
 
@@ -121,8 +127,7 @@ export MNB_AUTH_SECRET="<your-token>"
 **Claude Code** (keep the single quotes, so the variable is read when Claude Code starts instead of being stored):
 
 ```bash
-claude mcp add --transport http mnb-rates https://mnb-rates.medvekoma.net/mcp \
-  --header 'Authorization: Bearer ${MNB_AUTH_SECRET}'
+claude mcp add --transport http mnb-rates https://mnb-rates.medvekoma.net/mcp --header 'Authorization: Bearer ${MNB_AUTH_SECRET}'
 ```
 
 **claude.ai / Claude Desktop:** add a custom connector with the URL above. If the
@@ -146,7 +151,7 @@ These apps cannot read environment variables.
 }
 ```
 
-For self-hosting, replace the URL with `http://localhost:3000/mcp` and set your own `AUTH_SECRET`.
+For self-hosting, replace the URL with `http://localhost:3000/mcp` and set your own tokens in `AUTH_TOKENS`.
 
 ## License
 

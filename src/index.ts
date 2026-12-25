@@ -5,6 +5,9 @@ import { authMiddleware, publicUrl } from './auth/bearer.js';
 import { renderDocsPage } from './docs.js';
 import { createMcpServer } from './server.js';
 
+// Fails at startup, not on the first request, if PUBLIC_URL is invalid
+const baseUrl = publicUrl();
+
 const app = express();
 
 // Stateless MCP endpoint — new server instance per request
@@ -29,16 +32,16 @@ app.post('/mcp', authMiddleware, express.json(), async (req, res, next) => {
 });
 
 // A stateless server has nothing to stream on GET and no session to DELETE
-app.all('/mcp', (req, res) => {
+app.all('/mcp', (_req, res) => {
   res
     .status(405)
     .set('Allow', 'POST')
-    .json({ error: 'Method not allowed', docs: `${publicUrl(req)}/` });
+    .json({ error: 'Method not allowed', docs: `${baseUrl}/` });
 });
 
 // Public usage instructions, so the server URL is self-describing
-app.get('/', (req, res) => {
-  res.type('html').send(renderDocsPage(publicUrl(req)));
+app.get('/', (_req, res) => {
+  res.type('html').send(renderDocsPage(baseUrl));
 });
 
 app.get('/health', (_req, res) => {
@@ -60,5 +63,5 @@ app.use((err: { status?: number }, _req: Request, res: Response, next: NextFunct
 
 const port = parseInt(process.env.PORT ?? '3000', 10);
 app.listen(port, () => {
-  console.log(`mnb-rates MCP server listening on port ${port}`);
+  console.log(`mnb-rates MCP server listening on port ${port}, public URL ${baseUrl}`);
 });

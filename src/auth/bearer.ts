@@ -6,7 +6,7 @@ function sha256(value: string): Buffer {
   return createHash('sha256').update(value).digest();
 }
 
-// AUTH_SECRET holds one token, or several separated by commas (one per user)
+// AUTH_TOKENS is a comma-separated list of tokens, one per user (a single token also works)
 export function parseTokens(raw: string | undefined): string[] {
   return (raw ?? '')
     .split(',')
@@ -15,14 +15,15 @@ export function parseTokens(raw: string | undefined): string[] {
 }
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
-  const tokens = parseTokens(process.env.AUTH_SECRET);
+  const tokens = parseTokens(process.env.AUTH_TOKENS);
   if (tokens.length === 0) {
-    res.status(500).json({ error: 'AUTH_SECRET is not configured' });
+    res.status(500).json({ error: 'AUTH_TOKENS is not configured' });
     return;
   }
 
   const authHeader = req.headers.authorization ?? '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  // The scheme name is case-insensitive (RFC 9110)
+  const token = /^Bearer +(.+)$/i.exec(authHeader)?.[1] ?? '';
 
   // Checks every token, so the time taken does not reveal which one matched
   const hash = sha256(token);
@@ -31,7 +32,7 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
   if (!token || !valid) {
     res.status(401).json({
       error: 'Invalid or missing Bearer token',
-      docs: publicUrl(req) + '/',
+      docs: publicUrl() + '/',
     });
     return;
   }
@@ -39,11 +40,12 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
   next();
 }
 
-// PUBLIC_URL wins; otherwise it is built from the request, honouring a reverse proxy's headers
-export function publicUrl(req: Request): string {
+// Never taken from request headers: clients can forge them, and users send their token to this address
+export function publicUrl(): string {
   const configured = process.env.PUBLIC_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, '');
-  const proto = req.get('x-forwarded-proto')?.split(',')[0].trim() || req.protocol;
-  const host = req.get('x-forwarded-host')?.split(',')[0].trim() || req.get('host') || 'localhost';
-  return `${proto}://${host}`;
+  if (!configured) return `http://localhost:${process.env.PORT || 3000}`;
+  if (!/^https?:\/\//i.test(configured) || !URL.canParse(configured)) {
+    throw new Error('PUBLIC_URL must be an http(s) address');
+  }
+  return configured.replace(/\/+$/, '');
 }
