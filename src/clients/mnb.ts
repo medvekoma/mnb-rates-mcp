@@ -34,6 +34,12 @@ function subtractDays(dateStr: string, days: number): string {
   return d.toISOString().split('T')[0];
 }
 
+// new Date() rolls 2025-02-30 over to March, so require an exact round trip
+function isCalendarDate(dateStr: string): boolean {
+  const d = new Date(dateStr);
+  return !Number.isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
+}
+
 function buildSoapEnvelope(startDate: string, endDate: string, currency: string): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
@@ -48,6 +54,10 @@ function buildSoapEnvelope(startDate: string, endDate: string, currency: string)
 }
 
 export async function getMnbRate(currency: string, date: string): Promise<MnbRateResult> {
+  if (!isCalendarDate(date)) {
+    throw new Error(`Invalid date: ${date}`);
+  }
+
   const today = new Date().toISOString().split('T')[0];
   if (date > today) {
     throw new Error(`Cannot fetch rate for a future date: ${date}`);
