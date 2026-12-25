@@ -4,11 +4,12 @@ import { getMnbRate } from '../clients/mnb.js';
 
 const DESCRIPTION = [
   'Get the official MNB exchange rate of one foreign currency in HUF for a given date.',
-  'Some currencies are quoted per 100 units (e.g. JPY), so the response also gives the value of 1 unit.',
+  'The rate is the HUF price of "unit" units of the currency, and some currencies are quoted per 100 units ' +
+    '(e.g. JPY), so 1 unit of the currency = rate / unit HUF.',
   'MNB publishes rates on business days only. For a weekend, holiday or not-yet-published day, ' +
-    'the latest earlier rate (up to 7 days back) is returned, and "Rate date" shows its day.',
+    'the latest earlier rate (up to 7 days back) is returned, and "rateDate" shows its day.',
   'Dates after the current date in Hungary are rejected. HUF is the base currency, so don\'t pass it. ' +
-    'For a rate between two foreign currencies, call once for each and divide the 1-unit values.',
+    'For a rate between two foreign currencies, call once for each and divide their rate / unit values.',
 ].join('\n');
 
 const shape = {
@@ -21,6 +22,16 @@ const shape = {
     ),
 };
 
+const outputShape = {
+  currency: z.string().describe('ISO 4217 code of the foreign currency, in upper case.'),
+  requestedDate: z.string().describe('The date that was asked for, as YYYY-MM-DD.'),
+  rateDate: z.string().describe(
+    'The day the rate belongs to, as YYYY-MM-DD. Earlier than requestedDate if MNB has no rate for that day.'
+  ),
+  rate: z.number().describe('Official MNB rate: the price of "unit" units of the currency in HUF.'),
+  unit: z.number().int().describe('Number of currency units the rate is quoted for, e.g. 1 or 100.'),
+};
+
 export function registerMnbRateTool(server: McpServer): void {
   // @ts-ignore — TS2589: MCP SDK 1.29 + Zod 3.25 type inference depth bug
   server.registerTool(
@@ -29,6 +40,7 @@ export function registerMnbRateTool(server: McpServer): void {
       title: 'Get MNB exchange rate',
       description: DESCRIPTION,
       inputSchema: shape,
+      outputSchema: outputShape,
       // Only reads from the external MNB service
       annotations: {
         readOnlyHint: true,
@@ -41,14 +53,18 @@ export function registerMnbRateTool(server: McpServer): void {
       const { currency, date } = args as { currency: string; date: string };
       try {
         const result = await getMnbRate(currency, date);
-        const hufAmount = result.rate / result.unit;
-        const lines = [
-          `Currency: ${result.currency}`,
-          `Rate date: ${result.rateDate}${result.rateDate !== date ? ` (requested: ${date})` : ''}`,
-          `Rate: ${result.rate} HUF / ${result.unit} ${result.currency}`,
-          `1 ${result.currency} = ${hufAmount.toFixed(4)} HUF`,
-        ];
-        return { content: [{ type: 'text', text: lines.join('\n') }] };
+        const output = {
+          currency: result.currency,
+          requestedDate: date,
+          rateDate: result.rateDate,
+          rate: result.rate,
+          unit: result.unit,
+        };
+        // The same JSON as text, for clients that don't read structured content
+        return {
+          content: [{ type: 'text', text: JSON.stringify(output) }],
+          structuredContent: output,
+        };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         return {

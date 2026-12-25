@@ -66,16 +66,29 @@ Returns the official MNB exchange rate of a foreign currency in HUF for a given 
 
 **Output example:**
 
-```
-Currency: USD
-Rate date: 2024-01-15
-Rate: 358.42 HUF / 1 USD
-1 USD = 358.4200 HUF
+The tool returns structured content that matches its output schema, and the same JSON as text.
+
+```json
+{
+  "currency": "USD",
+  "requestedDate": "2024-01-15",
+  "rateDate": "2024-01-15",
+  "rate": 358.42,
+  "unit": 1
+}
 ```
 
-MNB publishes rates on business days only. For a weekend, holiday or not-yet-published day, the latest earlier rate (up to 7 days back) is returned, and the response includes both the requested date and the actual rate date.
+| Field           | Type   | Description |
+|-----------------|--------|-------------|
+| `currency`      | string | ISO 4217 code of the foreign currency |
+| `requestedDate` | string | The date that was asked for |
+| `rateDate`      | string | The day the rate belongs to |
+| `rate`          | number | Price of `unit` units of the currency in HUF |
+| `unit`          | number | Number of currency units the rate is quoted for |
 
-Some currencies are quoted per 100 units (e.g. `JPY`), so the response also gives the value of 1 unit.
+MNB publishes rates on business days only. For a weekend, holiday or not-yet-published day, the latest earlier rate (up to 7 days back) is returned, so `rateDate` differs from `requestedDate`.
+
+Some currencies are quoted per 100 units (e.g. `JPY`), so 1 unit of the currency is `rate / unit` HUF.
 
 ## Public Instance
 

@@ -1,5 +1,6 @@
-import { test, before, after } from 'node:test';
+import { test, before, after, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import axios from 'axios';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMcpServer } from '../src/server';
@@ -14,6 +15,22 @@ before(async () => {
 });
 
 after(() => client.close());
+afterEach(() => mock.restoreAll());
+
+// Fakes the MNB SOAP response: the rates XML is escaped inside the result element
+function mockMnbRate(currency: string, unit: number, rateText: string, rateDate: string) {
+  const inner =
+    `<MNBExchangeRates><Day date="${rateDate}">` +
+    `<Rate unit="${unit}" curr="${currency}">${rateText}</Rate></Day></MNBExchangeRates>`;
+
+  const soap =
+    '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>' +
+    '<GetExchangeRatesResponse xmlns="http://www.mnb.hu/webservices/">' +
+    `<GetExchangeRatesResult>${inner.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</GetExchangeRatesResult>` +
+    '</GetExchangeRatesResponse></s:Body></s:Envelope>';
+
+  mock.method(axios, 'post', async () => ({ data: soap }));
+}
 
 async function getRateTool() {
   const { tools } = await client.listTools();
@@ -66,4 +83,43 @@ test('explains the expected format for a badly formatted date', async () => {
 
   assert.equal(result.isError, true);
   assert.match(JSON.stringify(result.content), /Date must be YYYY-MM-DD/);
+});
+
+test('declares an output schema with all fields required', async () => {
+  const { outputSchema } = await getRateTool();
+
+  assert.deepEqual(outputSchema?.required, ['currency', 'requestedDate', 'rateDate', 'rate', 'unit']);
+});
+
+test('returns the rate as structured content and as the same JSON text', async () => {
+  mockMnbRate('JPY', 100, '245,67', '2025-03-14');
+  // The client validates results against the output schema once it has listed the tools
+  await getRateTool();
+
+  const result = await client.callTool({
+    name: 'get_mnb_rate',
+    arguments: { currency: 'jpy', date: '2025-03-15' },
+  });
+
+  const expected = {
+    currency: 'JPY',
+    requestedDate: '2025-03-15',
+    rateDate: '2025-03-14',
+    rate: 245.67,
+    unit: 100,
+  };
+  assert.deepEqual(result.structuredContent, expected);
+  assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(expected) }]);
+});
+
+test('includes a unit of 1', async () => {
+  mockMnbRate('EUR', 1, '400', '2025-03-14');
+  await getRateTool();
+
+  const result = await client.callTool({
+    name: 'get_mnb_rate',
+    arguments: { currency: 'EUR', date: '2025-03-14' },
+  });
+
+  assert.equal((result.structuredContent as { unit?: number }).unit, 1);
 });
