@@ -1,4 +1,10 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
+
+// Hashing gives equal-length inputs, which timingSafeEqual requires
+function sha256(value: string): Buffer {
+  return createHash('sha256').update(value).digest();
+}
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
   const secret = process.env.AUTH_SECRET;
@@ -10,7 +16,7 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
   const authHeader = req.headers.authorization ?? '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
 
-  if (!token || token !== secret) {
+  if (!token || !timingSafeEqual(sha256(token), sha256(secret))) {
     res.status(401).json({ error: 'Invalid or missing Bearer token' });
     return;
   }

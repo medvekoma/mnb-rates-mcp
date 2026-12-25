@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { XMLParser } from 'fast-xml-parser';
 
+// Plain HTTP on purpose: MNB answers 404 to SOAP calls over HTTPS (checked 2026-12-25)
 const SOAP_URL = 'http://www.mnb.hu/arfolyamok.asmx';
 const SOAP_ACTION_NS = 'http://www.mnb.hu/webservices/MNBArfolyamServiceSoap';
 
@@ -19,12 +20,12 @@ interface ParsedRate {
 
 interface ParsedDay {
   '@_date': string;
-  Rate: ParsedRate | ParsedRate[];
+  Rate?: ParsedRate | ParsedRate[];
 }
 
 interface ParsedRates {
   MNBExchangeRates: {
-    Day: ParsedDay | ParsedDay[];
+    Day?: ParsedDay | ParsedDay[];
   };
 }
 
@@ -32,6 +33,18 @@ function subtractDays(dateStr: string, days: number): string {
   const d = new Date(dateStr);
   d.setDate(d.getDate() - days);
   return d.toISOString().split('T')[0];
+}
+
+// new Date() rolls 2025-02-30 over to March, so require an exact round trip
+function isCalendarDate(dateStr: string): boolean {
+  const d = new Date(dateStr);
+  return !Number.isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
+}
+
+// MNB publishes rates by Hungarian date, which is ahead of UTC by 1-2 hours
+function todayInBudapest(): string {
+  // The sv-SE locale formats dates as YYYY-MM-DD
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest' }).format(new Date());
 }
 
 function buildSoapEnvelope(startDate: string, endDate: string, currency: string): string {
@@ -48,7 +61,16 @@ function buildSoapEnvelope(startDate: string, endDate: string, currency: string)
 }
 
 export async function getMnbRate(currency: string, date: string): Promise<MnbRateResult> {
-  const today = new Date().toISOString().split('T')[0];
+  // The code is inserted into the SOAP XML, so only letters are allowed
+  if (!/^[A-Za-z]{3}$/.test(currency)) {
+    throw new Error(`Invalid currency code: "${currency}". Use three letters, e.g. USD.`);
+  }
+
+  if (!isCalendarDate(date)) {
+    throw new Error(`Invalid date: ${date}`);
+  }
+
+  const today = todayInBudapest();
   if (date > today) {
     throw new Error(`Cannot fetch rate for a future date: ${date}`);
   }
@@ -81,21 +103,22 @@ export async function getMnbRate(currency: string, date: string): Promise<MnbRat
     throw new Error('Unexpected response structure from MNB service');
   }
 
-  const innerParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+  // parseTagValue: false keeps rates as strings; otherwise "400" becomes a number
+  const innerParser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    parseTagValue: false,
+  });
   const parsed: ParsedRates = innerParser.parse(innerXml);
-  const daysRaw = parsed?.MNBExchangeRates?.Day;
-
-  if (!daysRaw) {
-    throw new Error(`No exchange rate data returned for currency "${currency}"`);
-  }
-
+  const daysRaw = parsed?.MNBExchangeRates?.Day ?? [];
   const days: ParsedDay[] = Array.isArray(daysRaw) ? daysRaw : [daysRaw];
 
   // Sort descending by date, most recent first
   days.sort((a, b) => b['@_date'].localeCompare(a['@_date']));
 
   for (const day of days) {
-    const rates: ParsedRate[] = Array.isArray(day.Rate) ? day.Rate : [day.Rate];
+    // For an unknown currency, MNB returns days without any Rate
+    const rates: ParsedRate[] = [day.Rate ?? []].flat();
     const match = rates.find(r => r['@_curr'] === currency.toUpperCase());
     if (match) {
       return {
@@ -108,7 +131,7 @@ export async function getMnbRate(currency: string, date: string): Promise<MnbRat
   }
 
   throw new Error(
-    `Currency "${currency}" not found in MNB rates. ` +
+    `No MNB rate found for currency "${currency}" on or before ${date}. ` +
     'Check that the currency code is valid (e.g. USD, EUR, GBP).'
   );
 }
