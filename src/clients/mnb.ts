@@ -40,6 +40,12 @@ function isCalendarDate(dateStr: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
 }
 
+// MNB publishes rates by Hungarian date, which is ahead of UTC by 1-2 hours
+function todayInBudapest(): string {
+  // The sv-SE locale formats dates as YYYY-MM-DD
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest' }).format(new Date());
+}
+
 function buildSoapEnvelope(startDate: string, endDate: string, currency: string): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
@@ -58,7 +64,7 @@ export async function getMnbRate(currency: string, date: string): Promise<MnbRat
     throw new Error(`Invalid date: ${date}`);
   }
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayInBudapest();
   if (date > today) {
     throw new Error(`Cannot fetch rate for a future date: ${date}`);
   }
