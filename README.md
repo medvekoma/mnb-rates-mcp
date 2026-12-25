@@ -1,141 +1,64 @@
-# mnb-rates-mcp
+# Official Hungarian exchange rates for your AI assistant
 
-An MCP (Model Context Protocol) server that exposes official exchange rates from the **Magyar Nemzeti Bank (MNB)** — the National Bank of Hungary — as a tool callable by AI assistants.
+Ask your assistant what a currency was worth in forints on a given day, and get the official rate of the **Magyar Nemzeti Bank (MNB)**, the central bank of Hungary. This is an MCP (Model Context Protocol) server, so it works with Claude and other MCP clients. It is an independent project, not affiliated with or endorsed by MNB.
 
-## Features
+## What you can do
 
-- `get_mnb_rate` tool: returns the official HUF exchange rate for any MNB-supported currency on a given date
-- Automatically falls back to the last available business day when the requested date is a weekend or public holiday
-- Stateless HTTP transport (one server instance per request)
-- Bearer token authentication
+- **Ask in plain language:** "What was the official MNB rate for USD on 2025-03-14?"
+- **Get the official figure:** the rate Hungarian accounting and tax calculations use, not a live market rate.
+- **Ask about any day:** for a weekend or holiday you get the latest earlier rate, and you see which day it is from.
+- **Use any currency MNB publishes,** such as EUR, USD, GBP or JPY.
 
-## Prerequisites
+The server provides one read-only tool, `get_mnb_rate`.
 
-- Node.js 20+
-- An `AUTH_TOKENS` environment variable: a comma-separated list of tokens that secure the endpoint
+## Getting started
 
-## Setup
-
-```bash
-npm install
-```
-
-Create a `.env` file:
-
-```env
-AUTH_TOKENS=random-token-for-user-1,random-token-for-user-2
-PORT=3000          # optional, default: 3000
-PUBLIC_URL=https://mnb-rates.example.com   # optional for local use
-```
-
-`AUTH_TOKENS` is a comma-separated list of tokens, one per user (a single token also
-works). Remove a token from the list (then restart) to revoke that user without affecting
-the others.
-Tokens must be random, never based on a user's name. Generate each one with:
-
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-`PUBLIC_URL` is the address users connect to, shown on the docs page and in error
-responses. It defaults to `http://localhost:<PORT>`, which suits local use. A public
-server must set it to its `https://` address.
-
-## Running
-
-**Development** (with hot reload):
-
-```bash
-npm run dev
-```
-
-**Production**:
-
-```bash
-npm run build
-npm start
-```
-
-## Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET`  | `/` | Usage instructions (HTML), including how to configure the Bearer token |
-| `POST` | `/mcp` | MCP endpoint (requires `Authorization: Bearer <token>`) |
-| `GET`  | `/health` | Health check |
-
-Other methods on `/mcp` return `405 Method Not Allowed`. Both that response and the
-`401` for a bad token include a `docs` link to the page at `/`.
-
-## MCP Tool
-
-### `get_mnb_rate`
-
-Returns the official MNB exchange rate of a foreign currency in HUF for a given date. The tool is read-only.
-
-**Input:**
-
-| Parameter  | Type   | Description |
-|------------|--------|-------------|
-| `currency` | string | Three-letter ISO 4217 code of the foreign currency (e.g. `USD`, `EUR`, `GBP`). Case-insensitive, not `HUF` |
-| `date`     | string | Date in `YYYY-MM-DD` format, not later than the current date in Hungary (Europe/Budapest) |
-
-**Output example:**
-
-The tool returns structured content that matches its output schema, and the same JSON as text.
-
-```json
-{
-  "currency": "USD",
-  "requestedDate": "2024-01-15",
-  "rateDate": "2024-01-15",
-  "rate": 358.42,
-  "unit": 1
-}
-```
-
-| Field           | Type   | Description |
-|-----------------|--------|-------------|
-| `currency`      | string | ISO 4217 code of the foreign currency |
-| `requestedDate` | string | The date that was asked for |
-| `rateDate`      | string | The day the rate belongs to |
-| `rate`          | number | Price of `unit` units of the currency in HUF |
-| `unit`          | number | Number of currency units the rate is quoted for |
-
-MNB publishes rates on business days only. For a weekend, holiday or not-yet-published day, the latest earlier rate (up to 7 days back) is returned, so `rateDate` differs from `requestedDate`.
-
-Some currencies are quoted per 100 units (e.g. `JPY`), so 1 unit of the currency is `rate / unit` HUF.
-
-## Public Instance
-
-A hosted instance is available at:
+A hosted server is ready to use at:
 
 ```
 https://mnb-rates.medvekoma.net/mcp
 ```
 
-It is secured with a Bearer token. To request access, please [open an issue](../../issues) or contact the maintainer. Opening the server's root address, https://mnb-rates.medvekoma.net/, shows the setup instructions.
+### 1. Get a token
 
-## Connecting to Claude
+Access needs a personal token. To request one, contact the maintainer through their [GitHub profile](https://github.com/medvekoma). Treat it like a password.
 
-Store your token in an environment variable, for example in `~/.zshrc`:
+### 2. Store the token
+
+Store it in an environment variable. On macOS or Linux, add this line to `~/.zshrc` or `~/.bashrc`, then open a new terminal:
 
 ```bash
 export MNB_AUTH_SECRET="<your-token>"
 ```
 
-**Claude Code** (keep the single quotes, so the variable is read when Claude Code starts instead of being stored):
+On Windows, run this in PowerShell (it applies to new terminals):
 
-```bash
-claude mcp add --transport http mnb-rates https://mnb-rates.medvekoma.net/mcp --header 'Authorization: Bearer ${MNB_AUTH_SECRET}'
+```powershell
+setx MNB_AUTH_SECRET "<your-token>"
 ```
 
-**claude.ai / Claude Desktop:** add a custom connector with the URL above. If the
+### 3. Connect your client
+
+#### Claude Code
+
+Keep the single quotes, so the variable is read when Claude Code starts instead of being stored. In Windows PowerShell, replace each trailing `\` with a backtick:
+
+```bash
+claude mcp add --transport http \
+  mnb-rates https://mnb-rates.medvekoma.net/mcp \
+  --header 'Authorization: Bearer ${MNB_AUTH_SECRET}'
+```
+
+#### claude.ai and Claude Desktop
+
+Add a custom connector with the URL above. If the
 dialog has an *API key* field (sent as `Authorization: Bearer`), paste the token alone.
 If it has *Request headers*, add `Authorization` with the value `Bearer <your-token>`.
 These apps cannot read environment variables.
 
-**Other clients:** add the following to your MCP client config (e.g. `.mcp.json`):
+#### Other clients
+
+Add the following to your MCP client config (e.g. `.mcp.json`):
 
 ```json
 {
@@ -151,7 +74,95 @@ These apps cannot read environment variables.
 }
 ```
 
-For self-hosting, replace the URL with `http://localhost:3000/mcp` and set your own tokens in `AUTH_TOKENS`.
+### 4. Check it works
+
+These commands list the server's tools. A successful response includes `get_mnb_rate`.
+
+macOS / Linux:
+
+```bash
+curl -s https://mnb-rates.medvekoma.net/mcp \
+  -H "Authorization: Bearer $MNB_AUTH_SECRET" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Windows PowerShell:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri 'https://mnb-rates.medvekoma.net/mcp' `
+  -Headers @{ Authorization = "Bearer $env:MNB_AUTH_SECRET"; Accept = 'application/json, text/event-stream' } `
+  -ContentType 'application/json' `
+  -Body '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+A `401` means the token is wrong or missing. Opening the `/mcp` address in a browser shows an error, because MCP clients only use `POST`.
+
+## Running your own server
+
+### Prerequisites
+
+- Node.js 20+
+
+### Setup
+
+```bash
+git clone https://github.com/medvekoma/mnb-rates-mcp.git
+cd mnb-rates-mcp
+npm install
+```
+
+Copy the example settings file:
+
+```bash
+cp .env.example .env
+```
+
+Then replace the placeholder values of `AUTH_TOKENS` in `.env` with your own tokens. `PORT` is optional and defaults to `3000`.
+
+`AUTH_TOKENS` is a comma-separated list of tokens, one per user (a single token also
+works). Remove a token from the list (then restart) to revoke that user without affecting
+the others.
+Tokens must be random, never based on a user's name. Generate each one with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+`PUBLIC_URL` is the address users connect to, shown on the page at `/` and in error
+responses. It defaults to `http://localhost:<PORT>`, which suits local use. A public
+server must set it to its `https://` address.
+
+### Running
+
+**Development** (with hot reload):
+
+```bash
+npm run dev
+```
+
+**Production**:
+
+```bash
+npm run build
+npm start
+```
+
+### Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET`  | `/` | Short description (HTML) with the MCP URL and a link to this README |
+| `POST` | `/mcp` | MCP endpoint (requires `Authorization: Bearer <token>`) |
+| `GET`  | `/health` | Health check |
+
+Other methods on `/mcp` return `405 Method Not Allowed`. Both that response and the
+`401` for a bad token include a `docs` link to the page at `/`.
+
+### Connecting to your server
+
+Follow [Getting started](#getting-started), using one of the tokens from your `AUTH_TOKENS` and replacing the URL with `http://localhost:3000/mcp`, or with your public address followed by `/mcp`. claude.ai can't reach `localhost`, so it needs a public server.
 
 ## License
 
